@@ -598,6 +598,20 @@ See also [`unrolled_mapreduce`](@ref), [`unrolled_accumulate`](@ref).
 """
 Base.@propagate_inbounds unrolled_reduce(op::O, itr, init) where {O} =
     _unrolled_mapreduce(Val(length(itr)), identity, op, itr, init)
+# Skips the _unrolled_mapreduce layer to reduce compilation time.
+@generated function unrolled_reduce(op, itr::StaticOneTo{N}, init) where {N}
+    N == 0 && return quote
+        Base.@_propagate_inbounds_meta
+        return empty_reduction_value(init)
+    end
+    return quote
+        Base.@_propagate_inbounds_meta
+        value_1 = first_mapreduce_value(identity, op, itr, init)
+        Base.Cartesian.@nexprs $(N - 1) n ->
+            (value_{n + 1} = op(value_n, generic_getindex(itr, n + 1)))
+        return $(Symbol(:value_, N))
+    end
+end
 Base.@propagate_inbounds unrolled_reduce(
     op::O,
     itr;
