@@ -910,6 +910,15 @@ Base.@propagate_inbounds function unrolled_allequal(f::F, itr) where {F}
         f(generic_getindex(itr, n + 1)) === f_first
     end
 end
+# Each item of a Tuple after the first is compared with the first.
+Base.@propagate_inbounds function unrolled_allequal(f::F, itr::Tuple) where {F}
+    length(itr) <= 1 && return true
+    f_first = f(getfield(itr, 1))
+    return unrolled_all(Base.tail(itr)) do item
+        Base.@_propagate_inbounds_meta
+        f(item) === f_first
+    end
+end
 
 ##
 ## Unrolled analogues of functions from base/reduce.jl and base/accumulate.jl
