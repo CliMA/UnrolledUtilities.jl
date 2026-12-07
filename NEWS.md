@@ -4,6 +4,12 @@ UnrolledUtilities.jl Release Notes
 main
 ----
 
+v0.1.15
+-------
+- [#45](https://github.com/CliMA/UnrolledUtilities.jl/pull/45) Reduced compilation time of unrolled functions on `Tuple`s, which now read items with `getfield` so that their types are inferred without constant propagation.
+- [#45](https://github.com/CliMA/UnrolledUtilities.jl/pull/45) Reduced compilation time of `unrolled_reduce` on a `StaticOneTo`, which is now unrolled in one method, and of `unrolled_allequal` on a `Tuple`.
+- [#45](https://github.com/CliMA/UnrolledUtilities.jl/pull/45) Reduced compilation time of `unrolled_foreach` on several iterators, and on a `StaticOneTo` or a `Tuple` with 4 or more items, which are now unrolled in one method.
+
 v0.1.14
 -------
 - [#44](https://github.com/CliMA/UnrolledUtilities.jl/pull/44) Reduced compilation time of `unrolled_map` on a single `Tuple` with up to 3 items and of `unrolled_append` on two `Tuple`s with up to 32 items each.
