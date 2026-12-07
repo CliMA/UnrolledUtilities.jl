@@ -33,12 +33,16 @@ end
 
 # Setting libraries = false in the CompilerConfig below leaves the GPU's runtime
 # and math libraries unlinked, so GPUCompiler reports calls into them as errors.
-# Two types of calls can occur in valid kernels: exception handling and
-# libdevice functions (__nv). Other errors reported by GPUCompiler are genuine
-# compilation failures (e.g., gpu_gc_pool_alloc, which allocates heap memory).
+# Two types of calls can occur in valid kernels: exception handling (including
+# gpu_exception_site) and libdevice functions (__nv). Other errors reported by
+# GPUCompiler are genuine compilation failures (e.g., gpu_gc_pool_alloc, which
+# allocates heap memory).
 is_allowed_ir_error((kind, _, meta)) =
-    kind == GPUCompiler.UNKNOWN_FUNCTION &&
-    (endswith(meta, "exception") || startswith(meta, "__nv"))
+    kind == GPUCompiler.UNKNOWN_FUNCTION && (
+        endswith(meta, "exception") ||
+        meta == "gpu_exception_site" ||
+        startswith(meta, "__nv")
+    )
 
 # A KernelError means one of the tests below asked for something impossible, so
 # it is reported verbatim. An InvalidIRError indicates a compiler error, but
