@@ -563,7 +563,14 @@ See also [`unrolled_map`](@ref).
 Base.@propagate_inbounds unrolled_foreach(f::F, itr) where {F} =
     _unrolled_foreach(Val(length(itr)), f, itr)
 Base.@propagate_inbounds unrolled_foreach(f::F, itrs...) where {F} =
-    unrolled_foreach(splat_call(f), zip(itrs...))
+    _unrolled_foreach_zip(Val(length(zip(itrs...))), f, itrs)
+# Skips the _unrolled_foreach layer to reduce compilation time.
+@generated unrolled_foreach(f::F, itr::StaticOneTo{N}) where {F, N} =
+    unrolled_foreach_expr(N)
+@generated unrolled_foreach(
+    f::F,
+    itr::Tuple{Any, Any, Any, Any, Vararg{Any, M}},
+) where {F, M} = unrolled_foreach_expr(M + 4)
 
 Base.@propagate_inbounds unrolled_foreach(
     f::F,
