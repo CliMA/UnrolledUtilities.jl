@@ -202,6 +202,7 @@ end
     test_unrolled(unrolled_allunique, runtime_number, WIDE)
     test_unrolled(unrolled_allunique, typeof, WIDE)
     test_unrolled(unrolled_allequal, runtime_number, WIDE)
+    test_unrolled(unrolled_allequal, runtime_int, WIDE)
     test_unrolled(unrolled_sum, runtime_number, WIDE)
     test_unrolled(unrolled_prod, runtime_number, WIDE)
     test_unrolled(unrolled_cumsum, runtime_number, WIDE)
@@ -395,6 +396,8 @@ union_sum(itr) = unrolled_sum(runtime_int, union_items(itr))
 union_cumsum(itr) = runtime_int(last(unrolled_cumsum(union_items(itr))))
 union_argfirst(itr) =
     runtime_int(unrolled_argfirst(runtime_bool, union_items(itr)))
+union_allequal(itr) = unrolled_allequal(union_items(itr))
+generator_allequal(itr) = unrolled_allequal(runtime_union(x) for x in itr)
 
 @testset "limit: runtime predicates" begin
     # Unions are preserved by unrolled_argfirst up to three different types.
@@ -444,6 +447,8 @@ union_argfirst(itr) =
         test_unrolled(union_foreach, itr)
         test_unrolled(union_sum, itr)
         test_unrolled(union_cumsum, itr)
+        test_unrolled(union_allequal, itr)
+        test_unrolled(generator_allequal, itr)
     end
     test_unrolled(union_any, ints(5))
     test_unrolled(union_all, ints(5))

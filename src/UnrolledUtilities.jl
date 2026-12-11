@@ -901,14 +901,8 @@ See also [`unrolled_allunique`](@ref).
 """
 Base.@propagate_inbounds unrolled_allequal(itr) =
     unrolled_allequal(identity, itr)
-Base.@propagate_inbounds function unrolled_allequal(f::F, itr) where {F}
-    length(itr) <= 1 && return true
-    f_first = f(generic_getindex(itr, 1))
-    return unrolled_all(StaticOneTo(length(itr) - 1)) do n
-        Base.@_propagate_inbounds_meta
-        f(generic_getindex(itr, n + 1)) === f_first
-    end
-end
+Base.@propagate_inbounds unrolled_allequal(f::F, itr) where {F} =
+    _unrolled_allequal(Val(length(itr)), f, itr)
 
 ##
 ## Unrolled analogues of functions from base/reduce.jl and base/accumulate.jl
