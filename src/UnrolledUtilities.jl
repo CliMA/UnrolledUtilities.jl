@@ -115,6 +115,18 @@ Base.@propagate_inbounds first_mapreduce_value(
     itr,
     init,
 ) where {F, O} = op(init, f(generic_getindex(itr, 1)))
+Base.@propagate_inbounds first_mapreduce_value(
+    f::F,
+    op::O,
+    itr::Tuple,
+    ::NoInit,
+) where {F, O} = reduction_first(op, f(getfield(itr, 1)))
+Base.@propagate_inbounds first_mapreduce_value(
+    f::F,
+    op::O,
+    itr::Tuple,
+    init,
+) where {F, O} = op(init, f(getfield(itr, 1)))
 
 # Analogue of Base.splat whose call method is defined in this module. The call
 # method of Base.Splat cannot carry this module's recursion relation, so
@@ -443,29 +455,36 @@ Base.@propagate_inbounds unrolled_map(f::F, itr::Tuple) where {F} =
     _unrolled_map(Val(length(itr)), f, itr)
 Base.@propagate_inbounds unrolled_map(f::F, ::Tuple{}) where {F} = ()
 Base.@propagate_inbounds unrolled_map(f::F, itr::Tuple{Any}) where {F} =
-    (f(itr[1]),)
+    (f(getfield(itr, 1)),)
 Base.@propagate_inbounds unrolled_map(f::F, itr::Tuple{Any, Any}) where {F} =
-    (f(itr[1]), f(itr[2]))
+    (f(getfield(itr, 1)), f(getfield(itr, 2)))
 Base.@propagate_inbounds unrolled_map(
     f::F,
     itr::Tuple{Any, Any, Any},
-) where {F} = (f(itr[1]), f(itr[2]), f(itr[3]))
+) where {F} = (f(getfield(itr, 1)), f(getfield(itr, 2)), f(getfield(itr, 3)))
 Base.@propagate_inbounds unrolled_map(f::F, ::Tuple{}, ::Tuple{}) where {F} = ()
 Base.@propagate_inbounds unrolled_map(
     f::F,
     itr1::Tuple{Any},
     itr2::Tuple{Any},
-) where {F} = (f(itr1[1], itr2[1]),)
+) where {F} = (f(getfield(itr1, 1), getfield(itr2, 1)),)
 Base.@propagate_inbounds unrolled_map(
     f::F,
     itr1::Tuple{Any, Any},
     itr2::Tuple{Any, Any},
-) where {F} = (f(itr1[1], itr2[1]), f(itr1[2], itr2[2]))
+) where {F} = (
+    f(getfield(itr1, 1), getfield(itr2, 1)),
+    f(getfield(itr1, 2), getfield(itr2, 2)),
+)
 Base.@propagate_inbounds unrolled_map(
     f::F,
     itr1::Tuple{Any, Any, Any},
     itr2::Tuple{Any, Any, Any},
-) where {F} = (f(itr1[1], itr2[1]), f(itr1[2], itr2[2]), f(itr1[3], itr2[3]))
+) where {F} = (
+    f(getfield(itr1, 1), getfield(itr2, 1)),
+    f(getfield(itr1, 2), getfield(itr2, 2)),
+    f(getfield(itr1, 3), getfield(itr2, 3)),
+)
 Base.@propagate_inbounds unrolled_map(
     f::F,
     itr::Iterators.Zip{<:Tuple{Vararg{Tuple}}},
@@ -544,7 +563,14 @@ See also [`unrolled_map`](@ref).
 Base.@propagate_inbounds unrolled_foreach(f::F, itr) where {F} =
     _unrolled_foreach(Val(length(itr)), f, itr)
 Base.@propagate_inbounds unrolled_foreach(f::F, itrs...) where {F} =
-    unrolled_foreach(splat_call(f), zip(itrs...))
+    _unrolled_foreach_zip(Val(length(zip(itrs...))), f, itrs)
+# Skips the _unrolled_foreach layer to reduce compilation time.
+@generated unrolled_foreach(f::F, itr::StaticOneTo{N}) where {F, N} =
+    unrolled_foreach_expr(N)
+@generated unrolled_foreach(
+    f::F,
+    itr::Tuple{Any, Any, Any, Any, Vararg{Any, M}},
+) where {F, M} = unrolled_foreach_expr(M + 4)
 
 Base.@propagate_inbounds unrolled_foreach(
     f::F,
@@ -556,7 +582,7 @@ Base.@propagate_inbounds function unrolled_foreach(
     itr1::Tuple{Any},
     itr2::Tuple{Any},
 ) where {F}
-    f(itr1[1], itr2[1])
+    f(getfield(itr1, 1), getfield(itr2, 1))
     return nothing
 end
 Base.@propagate_inbounds function unrolled_foreach(
@@ -564,8 +590,8 @@ Base.@propagate_inbounds function unrolled_foreach(
     itr1::Tuple{Any, Any},
     itr2::Tuple{Any, Any},
 ) where {F}
-    f(itr1[1], itr2[1])
-    f(itr1[2], itr2[2])
+    f(getfield(itr1, 1), getfield(itr2, 1))
+    f(getfield(itr1, 2), getfield(itr2, 2))
     return nothing
 end
 Base.@propagate_inbounds function unrolled_foreach(
@@ -573,9 +599,9 @@ Base.@propagate_inbounds function unrolled_foreach(
     itr1::Tuple{Any, Any, Any},
     itr2::Tuple{Any, Any, Any},
 ) where {F}
-    f(itr1[1], itr2[1])
-    f(itr1[2], itr2[2])
-    f(itr1[3], itr2[3])
+    f(getfield(itr1, 1), getfield(itr2, 1))
+    f(getfield(itr1, 2), getfield(itr2, 2))
+    f(getfield(itr1, 3), getfield(itr2, 3))
     return nothing
 end
 
@@ -598,6 +624,20 @@ See also [`unrolled_mapreduce`](@ref), [`unrolled_accumulate`](@ref).
 """
 Base.@propagate_inbounds unrolled_reduce(op::O, itr, init) where {O} =
     _unrolled_mapreduce(Val(length(itr)), identity, op, itr, init)
+# Skips the _unrolled_mapreduce layer to reduce compilation time.
+@generated function unrolled_reduce(op, itr::StaticOneTo{N}, init) where {N}
+    N == 0 && return quote
+        Base.@_propagate_inbounds_meta
+        return empty_reduction_value(init)
+    end
+    return quote
+        Base.@_propagate_inbounds_meta
+        value_1 = first_mapreduce_value(identity, op, itr, init)
+        Base.Cartesian.@nexprs $(N - 1) n ->
+            (value_{n + 1} = op(value_n, generic_getindex(itr, n + 1)))
+        return $(Symbol(:value_, N))
+    end
+end
 Base.@propagate_inbounds unrolled_reduce(
     op::O,
     itr;
@@ -868,14 +908,8 @@ See also [`unrolled_allunique`](@ref).
 """
 Base.@propagate_inbounds unrolled_allequal(itr) =
     unrolled_allequal(identity, itr)
-Base.@propagate_inbounds function unrolled_allequal(f::F, itr) where {F}
-    length(itr) <= 1 && return true
-    f_first = f(generic_getindex(itr, 1))
-    return unrolled_all(StaticOneTo(length(itr) - 1)) do n
-        Base.@_propagate_inbounds_meta
-        f(generic_getindex(itr, n + 1)) === f_first
-    end
-end
+Base.@propagate_inbounds unrolled_allequal(f::F, itr) where {F} =
+    _unrolled_allequal(Val(length(itr)), f, itr)
 
 ##
 ## Unrolled analogues of functions from base/reduce.jl and base/accumulate.jl
@@ -1364,6 +1398,11 @@ end
 # copied O(log N) times, where a left-to-right reduction copies it O(N) times.
 Base.@propagate_inbounds _unrolled_flatten(::Val{1}, ::Val{I}, itr) where {I} =
     generic_getindex(itr, I)
+Base.@propagate_inbounds _unrolled_flatten(
+    ::Val{1},
+    ::Val{I},
+    itr::Tuple,
+) where {I} = getfield(itr, I)
 Base.@propagate_inbounds function _unrolled_flatten(
     ::Val{N},
     ::Val{I},

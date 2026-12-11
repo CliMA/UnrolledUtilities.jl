@@ -33,12 +33,16 @@ end
 
 # Setting libraries = false in the CompilerConfig below leaves the GPU's runtime
 # and math libraries unlinked, so GPUCompiler reports calls into them as errors.
-# Two types of calls can occur in valid kernels: exception handling and
-# libdevice functions (__nv). Other errors reported by GPUCompiler are genuine
-# compilation failures (e.g., gpu_gc_pool_alloc, which allocates heap memory).
+# Two types of calls can occur in valid kernels: exception handling (including
+# gpu_exception_site) and libdevice functions (__nv). Other errors reported by
+# GPUCompiler are genuine compilation failures (e.g., gpu_gc_pool_alloc, which
+# allocates heap memory).
 is_allowed_ir_error((kind, _, meta)) =
-    kind == GPUCompiler.UNKNOWN_FUNCTION &&
-    (endswith(meta, "exception") || startswith(meta, "__nv"))
+    kind == GPUCompiler.UNKNOWN_FUNCTION && (
+        endswith(meta, "exception") ||
+        meta == "gpu_exception_site" ||
+        startswith(meta, "__nv")
+    )
 
 # A KernelError means one of the tests below asked for something impossible, so
 # it is reported verbatim. An InvalidIRError indicates a compiler error, but
@@ -198,6 +202,7 @@ end
     test_unrolled(unrolled_allunique, runtime_number, WIDE)
     test_unrolled(unrolled_allunique, typeof, WIDE)
     test_unrolled(unrolled_allequal, runtime_number, WIDE)
+    test_unrolled(unrolled_allequal, runtime_int, WIDE)
     test_unrolled(unrolled_sum, runtime_number, WIDE)
     test_unrolled(unrolled_prod, runtime_number, WIDE)
     test_unrolled(unrolled_cumsum, runtime_number, WIDE)
@@ -380,6 +385,21 @@ end
 random_item_isbits(itr) = isbits(unrolled_argfirst(_ -> rand(Bool), itr))
 runtime_num_unique(itr) = length(unrolled_unique(runtime_bool, itr))
 runtime_num_filtered(itr) = length(unrolled_filter(runtime_bool, itr))
+runtime_union(x) = runtime_bool(x) ? x : Float32(x)
+# Inlined to keep the Union items unboxed.
+@inline union_items(itr) = unrolled_map(runtime_union, itr)
+union_map(itr) = unrolled_map(runtime_int, union_items(itr))
+union_any(itr) = unrolled_any(runtime_bool, union_items(itr))
+union_all(itr) = unrolled_all(runtime_bool, union_items(itr))
+union_foreach(itr) = unrolled_foreach(runtime_bool, union_items(itr))
+union_zip_foreach(itr) =
+    unrolled_foreach(runtime_combination, union_items(itr), union_items(itr))
+union_sum(itr) = unrolled_sum(runtime_int, union_items(itr))
+union_cumsum(itr) = runtime_int(last(unrolled_cumsum(union_items(itr))))
+union_argfirst(itr) =
+    runtime_int(unrolled_argfirst(runtime_bool, union_items(itr)))
+union_allequal(itr) = unrolled_allequal(union_items(itr))
+generator_allequal(itr) = unrolled_allequal(runtime_union(x) for x in itr)
 
 @testset "limit: runtime predicates" begin
     # Unions are preserved by unrolled_argfirst up to three different types.
@@ -421,4 +441,24 @@ runtime_num_filtered(itr) = length(unrolled_filter(runtime_bool, itr))
     test_gpu_throws_alloc(runtime_num_filtered, (1, 2, 3))
     test_gpu_throws_alloc(runtime_num_filtered, (1, 2, 3, vals(20)...))
     test_gpu_throws_alloc(runtime_num_filtered, (1, 2.0))
+
+    # Union items are unrolled without runtime dispatch. Julia 1.10 boxes 40 of
+    # them in unrolled_any, unrolled_all, and unrolled_argfirst.
+    for itr in (ints(5), ints(40))
+        test_unrolled(union_map, itr)
+        test_unrolled(union_foreach, itr)
+        test_unrolled(union_sum, itr)
+        test_unrolled(union_cumsum, itr)
+        test_unrolled(union_allequal, itr)
+        test_unrolled(generator_allequal, itr)
+    end
+    test_unrolled(union_any, ints(5))
+    test_unrolled(union_all, ints(5))
+    test_unrolled(union_argfirst, ints(5))
+
+    # The Union items are boxed by zip, but the return type is still inferred.
+    for itr in (ints(5), ints(40))
+        @test return_type(union_zip_foreach, itr) ===
+              typeof(union_zip_foreach(itr))
+    end
 end
