@@ -392,6 +392,8 @@ union_map(itr) = unrolled_map(runtime_int, union_items(itr))
 union_any(itr) = unrolled_any(runtime_bool, union_items(itr))
 union_all(itr) = unrolled_all(runtime_bool, union_items(itr))
 union_foreach(itr) = unrolled_foreach(runtime_bool, union_items(itr))
+union_zip_foreach(itr) =
+    unrolled_foreach(runtime_combination, union_items(itr), union_items(itr))
 union_sum(itr) = unrolled_sum(runtime_int, union_items(itr))
 union_cumsum(itr) = runtime_int(last(unrolled_cumsum(union_items(itr))))
 union_argfirst(itr) =
@@ -453,4 +455,10 @@ generator_allequal(itr) = unrolled_allequal(runtime_union(x) for x in itr)
     test_unrolled(union_any, ints(5))
     test_unrolled(union_all, ints(5))
     test_unrolled(union_argfirst, ints(5))
+
+    # The Union items are boxed by zip, but the return type is still inferred.
+    for itr in (ints(5), ints(40))
+        @test return_type(union_zip_foreach, itr) ===
+              typeof(union_zip_foreach(itr))
+    end
 end
