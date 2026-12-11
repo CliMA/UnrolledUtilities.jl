@@ -97,10 +97,30 @@ Base.@propagate_inbounds function _unrolled_foreach(::Val{3}, f, itr::Tuple)
     f(getfield(itr, 3))
     return nothing
 end
-@generated _unrolled_foreach(::Val{N}, f, itr) where {N} = quote
+# Body of a generated method that calls f on the first N items of itr. The
+# method's arguments must be named f and itr.
+unrolled_foreach_expr(N) = quote
     Base.@_propagate_inbounds_meta
     getitem = itr isa Tuple ? getfield : generic_getindex
     Base.Cartesian.@nexprs $N n -> f(getitem(itr, n))
+    return nothing
+end
+@generated _unrolled_foreach(::Val{N}, f, itr) where {N} =
+    unrolled_foreach_expr(N)
+# Like zip. The iterators come in one Tuple because inference does not expand
+# generated methods with non-concrete Vararg arguments.
+@generated _unrolled_foreach_zip(
+    ::Val{N},
+    f,
+    itrs::Tuple{Vararg{Any, M}},
+) where {N, M} = quote
+    Base.@_propagate_inbounds_meta
+    Base.Cartesian.@nexprs $M m -> (
+        getitem_m =
+            getfield(itrs, m) isa Tuple ? getfield : generic_getindex
+    )
+    Base.Cartesian.@nexprs $N n ->
+        Base.Cartesian.@ncall $M f m -> getitem_m(getfield(itrs, m), n)
     return nothing
 end
 
