@@ -335,3 +335,14 @@ end
     end
     return get_else()
 end
+
+@generated function _unrolled_allequal(::Val{N}, f, itr) where {N}
+    N <= 1 && return true
+    return quote
+        Base.@_propagate_inbounds_meta
+        getitem = itr isa Tuple ? getfield : generic_getindex
+        f_first = f(getitem(itr, 1))
+        return Base.Cartesian.@nall $(N - 1) n ->
+            f(getitem(itr, n + 1)) === f_first
+    end
+end
